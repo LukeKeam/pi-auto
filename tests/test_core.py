@@ -140,6 +140,28 @@ class TestUploader(unittest.TestCase):
         self.assertEqual(sent, 5)
         self.assertEqual(len(self.transport.calls), 3)
 
+    def test_payload_precision_survives_float_tails(self):
+        # Regression: the field unit's real rows round-tripped from SQLite
+        # with tails like -27.660101250000004 / speed 48.10884836475866.
+        # The API rejects >9 dp lat/lon and >2 dp speed with a 400, which
+        # wedged the queue because non-2xx stops the batch loop silently.
+        self.store.write_fix(
+            Fix('20261129070314.000',
+                -27.660101250000004, 153.06131351666667,
+                48.10884836475866))
+        self.store.set_marker('')
+        sent = self.up.run()
+        self.assertEqual(sent, 1)
+        item = self.transport.calls[0][0]   # Recorder stores parsed JSON
+        for key in ('latitude', 'longitude'):
+            decimals = len(str(item[key]).split('.')[1]) if '.' in str(item[key]) else 0
+            self.assertLessEqual(decimals, 9,
+                                 '%s serialises with %d dp' % (key, decimals))
+        self.assertLessEqual(len(str(item['speed']).split('.')[1]), 2)
+        self.assertAlmostEqual(item['latitude'], -27.66010125, places=9)
+        self.assertAlmostEqual(item['longitude'], 153.061313517, places=9)
+        self.assertAlmostEqual(item['speed'], 48.11, places=2)
+
 
 class TestFakeHat(unittest.TestCase):
     def test_yields_valid_fixes(self):

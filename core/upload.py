@@ -61,12 +61,19 @@ class Uploader(object):
     # --- payload -----------------------------------------------------
     def _payload(self, row):
         # row: id, datetime, latitude, longitude, speed, stop, start, alert
+        # Precision matters: the server validates latitude/longitude to 9
+        # decimal places and speed to 2. A SQLite REAL round-trips with float
+        # tails (e.g. -27.660101250000004) and an unrounded payload is
+        # rejected with a 400 — which this uploader treats as "stop, retry
+        # later", so one bad row wedges the whole queue forever. Round here,
+        # at the wire boundary, so both fresh rows and restored databases
+        # always serialise to something the API accepts.
         return {
             'vehicle_name': self.vehicle_name,
             'utc': _fmt_utc(row[1]),
-            'latitude': float(row[2]),
-            'longitude': float(row[3]),
-            'speed': float(row[4] or 0),
+            'latitude': round(float(row[2]), 9),
+            'longitude': round(float(row[3]), 9),
+            'speed': round(float(row[4] or 0), 2),
         }
 
     # --- main entry point --------------------------------------------
