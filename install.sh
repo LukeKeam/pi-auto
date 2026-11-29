@@ -86,8 +86,13 @@ fi
 # ------------------------------------------------------------- OS checks
 # Hard-fail with the fix, not a half-broken install on the wrong OS.
 if [ -r /etc/os-release ]; then
+    # os-release defines its own NAME ("Debian GNU/Linux") which would
+    # clobber the vehicle name parsed from --name, so park it and restore.
+    _name_parked="$NAME"
     # shellcheck disable=SC1091  # sourced at runtime on the target Pi
     . /etc/os-release
+    NAME="$_name_parked"
+    unset _name_parked
     case "${ID:-}" in
         debian|raspbian) : ;;
         *) die "unsupported OS: ${PRETTY_NAME:-unknown}. pi-auto needs Raspberry Pi OS (Debian). See docs/compatibility.md" ;;
