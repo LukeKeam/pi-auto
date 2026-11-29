@@ -141,6 +141,9 @@ def main(argv=None):
                     help='retire every live pairing code for this account')
     ap.add_argument('--version', action='store_true',
                     help='print the agent version and protocol version, then exit')
+    ap.add_argument('--tls-renew', action='store_true',
+                    help='check/renew the Mode B TLS certificate (ACME DNS-01) '
+                         'and exit — wired to a daily systemd timer by install.sh')
     args = ap.parse_args(argv)
 
     if args.version:
@@ -164,6 +167,21 @@ def main(argv=None):
                          args.config), flush=True)
         except RuntimeError as exc:
             raise SystemExit(str(exc))
+        return 0
+
+    # TLS renewal (the daily timer's entry point): issue or renew the Mode B
+    # certificate and exit — never runs the collector. ensure_cert() is a no-op
+    # while the current cert has > 30 days left, so the timer is cheap.
+    if args.tls_renew:
+        from core import tls as tls_mod
+        if not (cfg.get('tls') or {}).get('enabled', False):
+            print('TLS disabled in config — nothing to renew', flush=True)
+            return 0
+        result = tls_mod.ensure_cert(cfg)
+        if result is None:
+            print('TLS renewal failed (see messages above)', flush=True)
+            return 1
+        print('TLS certificate ready at %s' % result[0], flush=True)
         return 0
 
     if args.demo:
@@ -217,14 +235,25 @@ def main(argv=None):
 
     # Mode B: local read-only API on the Pi's LAN (port 8181). The PWA polls
     # it when there is no uplink. Disabled in demo mode so a bench test never
-    # binds a port.
+    # binds a port. With a usable TLS cert (Phase 5) the full API moves to
+    # HTTPS; plain HTTP then answers /status only.
     local_api = None
     api_cfg = cfg.get('local_api') or {}
     if not args.demo and api_cfg.get('enabled', True):
         from core.local_api import LocalAPI
-        local_api = LocalAPI(db_path, cfg, hat_name=hat.name)
+        tls_cert = None
+        try:
+            from core import tls as tls_mod
+            tls_cert = tls_mod.ensure_cert(cfg)   # no-op while valid
+        except Exception as exc:  # TLS must never take the collector down
+            print('TLS setup failed: %s' % exc, flush=True)
+        local_api = LocalAPI(db_path, cfg, hat_name=hat.name, tls=tls_cert)
         local_api.start()
-        print('pi-auto: local API on port %d' % local_api.port, flush=True)
+        if local_api._usable_tls():
+            print('pi-auto: local API on port %d (HTTPS on %d)'
+                  % (local_api.port, local_api.https_port), flush=True)
+        else:
+            print('pi-auto: local API on port %d' % local_api.port, flush=True)
 
     print('pi-auto: hat=%s db=%s vehicle=%s'
           % (hat.name, cfg.get('db', 'data.db'),

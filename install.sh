@@ -65,9 +65,12 @@ if [ "$UNINSTALL" -eq 1 ]; then
         echo "[dry-run]          $INSTALL_DIR (including data.db) and the pi-auto user"
         exit 0
     fi
-    # Leave nothing: service, unit, code, config, buffer, user.
+    # Leave nothing: service, units, code, config, buffer, user.
     systemctl disable --now "$SERVICE" >/dev/null 2>&1 || true
-    rm -f "/etc/systemd/system/${SERVICE}.service"
+    systemctl disable --now "${SERVICE}-tls.timer" >/dev/null 2>&1 || true
+    rm -f "/etc/systemd/system/${SERVICE}.service" \
+          "/etc/systemd/system/${SERVICE}-tls.service" \
+          "/etc/systemd/system/${SERVICE}-tls.timer"
     systemctl daemon-reload
     if [ -d "$INSTALL_DIR" ]; then
         echo "note: removing $INSTALL_DIR deletes the buffered-fix database (data.db)"
@@ -244,6 +247,48 @@ EOF
     systemctl daemon-reload
     systemctl enable "$SERVICE" >/dev/null 2>&1 || true
     systemctl restart "$SERVICE"
+fi
+
+# ------------------------------------------------- TLS renewal timer (Phase 5)
+# Daily ACME DNS-01 check: run.py --tls-renew renews the Mode B cert only
+# when < 30 days of life remain (no-op otherwise). The cert lives in
+# /etc/pi-auto/tls, owned by pi-auto so the hardened service can write it.
+if [ "$DRY" -eq 1 ]; then
+    say "[dry-run] write ${SERVICE}-tls.service + ${SERVICE}-tls.timer (daily ACME DNS-01 check)"
+else
+    install -d -o pi-auto -g pi-auto /etc/pi-auto/tls
+    cat > "/etc/systemd/system/${SERVICE}-tls.service" <<EOF
+[Unit]
+Description=pi-auto Mode B TLS certificate renewal (ACME DNS-01)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=pi-auto
+Group=pi-auto
+WorkingDirectory=$INSTALL_DIR
+ExecStart=/usr/bin/python3 $INSTALL_DIR/run.py --tls-renew --config $INSTALL_DIR/config.json
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=$INSTALL_DIR /etc/pi-auto/tls
+EOF
+    cat > "/etc/systemd/system/${SERVICE}-tls.timer" <<EOF
+[Unit]
+Description=daily pi-auto Mode B TLS certificate check
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=3600
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+    systemctl daemon-reload
+    systemctl enable "${SERVICE}-tls.timer" >/dev/null 2>&1 || true
 fi
 
 # ---------------------------------------------------------------- pairing

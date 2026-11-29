@@ -11,6 +11,20 @@ thread; standard library only.
   of the database's write connection (each request opens its own read-only
   connection).
 
+## TLS (Phase 5)
+
+When a certificate exists (`tls.enabled` in config, issued by `core/tls.py` —
+ACME DNS-01 or self-signed; see README §8), the API splits across two ports:
+
+* **HTTPS on `https_port` (default 8443):** the full API. This is what the PWA
+  uses — a service worker needs a secure origin.
+* **HTTP on 8181:** `/status` only, so first-boot discovery still works.
+  Every other path gets `404 {"error": "moved to https", "https_port": 8443}`.
+
+`/status` reports the state either way: `"tls": true/false` and
+`"https_port": 8443` (or `null` when no cert is loaded). Until TLS is live the
+plain HTTP port serves everything, exactly as before.
+
 ## Authentication (optional)
 
 Off by default — the API only exposes position data and it is LAN-bound. To
@@ -39,7 +53,9 @@ Health + queue state for the PWA's offline banner:
   "rows_total": 12345,
   "rows_pending": 0,
   "last_fix_utc": "2026-11-29 04:04:00",
-  "last_upload_utc": "2026-11-29 04:04:00"
+  "last_upload_utc": "2026-11-29 04:04:00",
+  "tls": true,
+  "https_port": 8443
 }
 ```
 

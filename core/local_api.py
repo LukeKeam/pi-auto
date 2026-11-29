@@ -17,7 +17,9 @@ LAN-bound.
 """
 
 import json
+import os
 import sqlite3
+import ssl
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -41,7 +43,8 @@ class LocalAPI(object):
     not shareable across threads).
     """
 
-    def __init__(self, db_path, cfg, hat_name='unknown', port=DEFAULT_PORT, host='0.0.0.0'):
+    def __init__(self, db_path, cfg, hat_name='unknown', port=DEFAULT_PORT,
+                 host='0.0.0.0', tls=None):
         self.db_path = db_path
         self.cfg = cfg
         self.hat_name = hat_name
@@ -49,28 +52,61 @@ class LocalAPI(object):
         self.port = int(api_cfg.get('port', port))
         self.host = api_cfg.get('host', host)
         self.key = api_cfg.get('key') or None
+        # tls=(cert_path, key_path) when a usable cert exists (core/tls.py);
+        # then the HTTPS server carries the full API and plain HTTP is
+        # restricted to /status (first-boot discovery only).
+        self.tls = tls
+        tls_cfg = cfg.get('tls') or {}
+        self.https_port = int(tls_cfg.get('https_port', 8443))
         self.started_at = time.time()
         self._server = None
+        self._https_server = None
         self._thread = None
+        self._https_thread = None
 
     # --- lifecycle -----------------------------------------------------
+    def _usable_tls(self):
+        if not self.tls:
+            return False
+        cert, key = self.tls
+        return bool(cert and key and os.path.exists(cert) and os.path.exists(key))
+
     def start(self):
         if self._server is not None:
             return
         api = self  # closure
-        handler = _make_handler(api)
+        has_tls = self._usable_tls()
+        handler = _make_handler(api, restricted=has_tls)
         self._server = ThreadingHTTPServer((self.host, self.port), handler)
         self._server.daemon_threads = True
         self._thread = threading.Thread(target=self._server.serve_forever,
                                         name='pi-auto-local-api')
         self._thread.daemon = True
         self._thread.start()
+        if has_tls:
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain(self.tls[0], self.tls[1])
+            https_handler = _make_handler(api, restricted=False)
+            https_server = ThreadingHTTPServer((self.host, self.https_port),
+                                               https_handler)
+            https_server.socket = ctx.wrap_socket(https_server.socket,
+                                                  server_side=True)
+            https_server.daemon_threads = True
+            self._https_server = https_server
+            if self.https_port == 0:      # ephemeral bind: learn the real port
+                self.https_port = https_server.server_address[1]
+            self._https_thread = threading.Thread(
+                target=https_server.serve_forever, name='pi-auto-local-api-https')
+            self._https_thread.daemon = True
+            self._https_thread.start()
 
     def stop(self):
-        if self._server is not None:
-            self._server.shutdown()
-            self._server.server_close()
-            self._server = None
+        for server, attr in ((self._server, '_server'),
+                             (self._https_server, '_https_server')):
+            if server is not None:
+                server.shutdown()
+                server.server_close()
+                setattr(self, attr, None)
 
     # --- data ----------------------------------------------------------
     def _ro_conn(self):
@@ -102,6 +138,8 @@ class LocalAPI(object):
             'hat': self.hat_name,
             'vehicle': self.cfg.get('vehicle_name', 'pi-auto'),
             'mode': 'local',
+            'tls': self._usable_tls(),
+            'https_port': self.https_port if self._usable_tls() else None,
             'uptime_s': int(time.time() - self.started_at),
             'rows_total': rows_total,
             'rows_pending': pending,
@@ -141,7 +179,7 @@ class LocalAPI(object):
         return out
 
 
-def _make_handler(api):
+def _make_handler(api, restricted=False):
     class Handler(BaseHTTPRequestHandler):
         server_version = 'pi-auto/' + __version__
 
@@ -175,6 +213,12 @@ def _make_handler(api):
             try:
                 if parsed.path == '/status':
                     self._send_json(api.status())
+                elif restricted and parsed.path != '/status':
+                    # TLS is live: data endpoints move to HTTPS so the LAN
+                    # can't snoop fixes in plaintext; /status stays open for
+                    # first-boot discovery (and it carries no GPS data).
+                    self._send_json({'error': 'moved to https',
+                                     'https_port': api.https_port}, status=404)
                 elif parsed.path == '/latest':
                     n = query.get('n', ['60'])[0]
                     self._send_json(api.latest(n))

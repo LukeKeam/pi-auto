@@ -77,7 +77,8 @@ version.py                  agent version + PROTOCOL_VERSION (the wire contract 
 contract/                   frozen wire contract: payload.schema.json + fixtures
 core/store.py               SQLite: gps rows + the upload marker (standard library)
 core/upload.py              store-and-forward to fleet-track (urllib, no requests)
-core/local_api.py           read-only LAN API on :8181 (/status /latest /config)
+core/local_api.py           read-only LAN API: HTTP :8181, full API on HTTPS :8443 when TLS is live
+core/tls.py                 ACME DNS-01 + self-signed fallback (stdlib + openssl binary)
 core/pairing.py             --pair/--revoke client; writes the token 0600
 core/discovery.py           passive hardware fingerprint (stdlib, never raises)
 hats/base.py                Hat ABC + the normalised Fix
@@ -535,7 +536,72 @@ the gate, and set mode/token from Settings (or seed
 `localStorage['piAutoPwa.v1']`). `tests/test_webapp.py` keeps the build
 self-consistent in CI without a browser.
 
-## 8. Compatibility
+## 8. Local TLS (Mode B HTTPS)
+
+A service worker only registers on a secure origin (§6), so Mode B needs
+HTTPS for the phone to install the PWA from the LAN. `core/tls.py` handles it
+inside the agent — **standard library + the `openssl` binary** that ships with
+every Debian/Raspberry Pi OS image; no certbot, no Python crypto packages.
+
+* **Real certificates via ACME DNS-01.** The challenge is a TXT record under a
+  domain you already own (`_acme-challenge.<name>.<base_domain>`), set through
+  your DNS provider's API — so the Pi never needs an inbound port, and it
+  works behind NAT/CGNAT.
+* **Self-signed fallback.** `tls.self_signed: true` writes a local CA-style
+  cert when issuance fails (or as the only option) — Mode B keeps working,
+  with the browser warning that comes with it.
+* **Renewal is a no-op most days.** A cert with > 30 days of life left is used
+  as-is (`openssl x509 -checkend`); otherwise it's re-issued. `install.sh`
+  wires `run.py --tls-renew` to the daily `pi-auto-tls.timer`.
+
+```json
+"tls": {
+  "enabled": true,
+  "base_domain": "pi.fleet-track.org",
+  "device_name": "pi-auto4",
+  "directory": "https://acme-v02.api.letsencrypt.org/directory",
+  "dns_provider": "manual",
+  "contact": "you@example.com",
+  "self_signed": false,
+  "https_port": 8443,
+  "dir": "/etc/pi-auto/tls"
+}
+```
+
+`device_name` (defaults to `vehicle_name`) becomes the certificate's CN:
+`pi-auto4.pi.fleet-track.org`.
+
+**First issue in `manual` mode** (no API keys needed):
+
+```bash
+sudo -u pi-auto python3 run.py --tls-renew
+# → prints:  _acme-challenge.pi-auto4.pi.fleet-track.org.  IN  TXT  "<digest>"
+# add that TXT record at your DNS provider, then the command keeps polling
+# the CA (up to 15 min) until it sees the record, finalizes, and writes the
+# cert. The TXT record can be removed afterwards.
+```
+
+**`cloudflare` mode** automates the TXT record:
+
+```json
+"tls": { "dns_provider": "cloudflare",
+         "dns": { "api_token": "…", "zone_id": "…" } }
+```
+
+Add your own provider by writing a small class with `set(name, digest)` /
+`clear(name)` and naming it in `tls.dns_provider`.
+
+**When TLS is live:** the full local API moves to HTTPS on `https_port`
+(8443); plain HTTP on 8181 serves **only `/status`** so first-boot discovery
+still works, and answers other paths with `404 {"error": "moved to https",
+"https_port": 8443}`. `/status` reports `"tls": true/false` and the HTTPS port
+either way. The cert + key live in `tls.dir` (default `/etc/pi-auto/tls`,
+owned by `pi-auto` — the same permissions pitfall as §6 applies).
+
+This is distinct from the legacy dashboard's `setup_https.sh`/certbot path in
+§6: that one serves `dashboard/`; this one serves the cluster PWA's local API.
+
+## 9. Compatibility
 
 Full matrix with HAT wiring details in [`docs/compatibility.md`](docs/compatibility.md).
 
@@ -549,7 +615,7 @@ The installer hard-fails with the fix instead of half-installing: wrong OS, no
 systemd, or an unrecognised board (pass `--hat=` to override). The original
 32-bit Zero W is not supported — buster is EOL.
 
-## 9. Troubleshooting
+## 10. Troubleshooting
 
 | Symptom | First check | Fix |
 |---|---|---|
@@ -563,7 +629,7 @@ systemd, or an unrecognised board (pass `--hat=` to override). The original
 | `sqlite3.OperationalError: attempt to write a readonly database` | `mount | grep pi-auto` | The install dir must be writable by `pi-auto`: `chown -R pi-auto:pi-auto /opt/pi-auto` |
 | Upgraded and lost buffered fixes | Did the upgrade re-clone? | The git path keeps `data.db`; only a *fresh* clone (deleted install dir) starts empty. Use the installer's upgrade path, not a manual copy |
 
-## 10. What exists today
+## 11. What exists today
 
 Built and running on the Pi 4:
 
@@ -577,6 +643,8 @@ Built and running on the Pi 4:
 - **Cluster PWA** (`webapp/`) — one build for cloud (Mode A) and LAN (Mode B),
   service-worker shell cache, freshness label, wake lock, settings sheet;
   parity-tested against both stubs (§7).
+- **Local TLS** — ACME DNS-01 issuance + self-signed fallback for the Mode B
+  API, no inbound port needed, daily renewal via `pi-auto-tls.timer` (§8).
 
 Not yet built from the roadmap above: the `inputs/` multi-mode abstraction, OBD
 parsing, and the BLE transport. The BLE path is deliberately dropped — Safari on
