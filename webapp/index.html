@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <!-- viewport-fit=cover so safe-area insets exist on notched phones -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+    <meta name="theme-color" content="#1A2035">
+    <meta name="description" content="Vehicle cluster for your Raspberry Pi GPS rig: speed, OBD and position from fleet-track.org or your Pi on the LAN.">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="robots" content="noindex, nofollow">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+    <link rel="stylesheet" href="./assets/cluster.css">
+</head>
+<body>
+    <!-- Tap-to-enable gate: unlocks fullscreen, wake lock, geolocation and the
+         audio context (iOS requires a user gesture for all of them). -->
+    <div id="tap-gate" role="button" tabindex="0" aria-label="Tap to start the cluster">
+        <div class="gate-inner">
+            <div class="gate-mark">pi-auto</div>
+            <div class="gate-cta">TAP TO START CLUSTER</div>
+            <div class="gate-sub">fullscreen · wake lock · live data</div>
+        </div>
+    </div>
+
+    <header class="topbar">
+        <div class="vehicle">
+            <span id="vehicle-name" class="vehicle-name">—</span>
+            <span id="mode-badge" class="badge">MIRROR</span>
+        </div>
+        <div id="freshness" class="freshness state-connecting" aria-live="polite">
+            <span id="fresh-word">CONNECTING</span><span id="fresh-age"></span>
+        </div>
+        <nav class="topbar-actions">
+            <button id="btn-fullscreen" type="button" title="Toggle fullscreen" aria-label="Toggle fullscreen">⛶</button>
+            <button id="btn-settings" type="button" title="Settings" aria-label="Open settings">⚙</button>
+        </nav>
+    </header>
+
+    <div id="banner" class="banner" hidden role="status"></div>
+
+    <main class="stage">
+        <section class="speedo" aria-label="Vehicle speed">
+            <output id="speed" for="speed">--</output>
+            <span id="unit" class="unit">km/h</span>
+        </section>
+
+        <section class="dials" aria-label="Engine readings">
+            <div class="dial">
+                <label for="rpm">RPM</label>
+                <output id="rpm">—</output>
+                <small id="rpm-src"></small>
+            </div>
+            <div class="dial">
+                <label for="temp">COOLANT</label>
+                <output id="temp">—</output>
+                <small id="temp-src"></small>
+            </div>
+            <div class="dial">
+                <label for="fuel">FUEL</label>
+                <output id="fuel">—</output>
+                <small id="fuel-src"></small>
+            </div>
+        </section>
+
+        <section class="position" aria-label="Position">
+            <span id="course-arrow" class="course-arrow" aria-hidden="true">↑</span>
+            <span id="coords" class="coords">--.----, --.----</span>
+            <span id="alt" class="alt"></span>
+            <span id="local-sensor" class="local-sensor" hidden></span>
+        </section>
+    </main>
+
+    <!-- Settings: a native <dialog>, plain form fields, saved to localStorage. -->
+    <dialog id="settings" aria-label="Settings">
+        <form method="dialog" id="settings-form">
+            <h2>Settings</h2>
+
+            <fieldset>
+                <legend>Data source</legend>
+                <label class="row">
+                    <span>Mode</span>
+                    <select name="mode">
+                        <option value="A">A — Mirror (fleet-track.org)</option>
+                        <option value="B">B — Local (your Pi on the LAN)</option>
+                    </select>
+                </label>
+                <label class="row" id="row-server">
+                    <span>Server</span>
+                    <input type="url" name="server" placeholder="https://api.fleet-track.org" required>
+                </label>
+                <label class="row" id="row-token">
+                    <span>Token</span>
+                    <input type="password" name="token" autocomplete="off" placeholder="your fleet-track token">
+                </label>
+                <label class="row" id="row-vehicle">
+                    <span>Vehicle</span>
+                    <input type="text" name="vehicle" placeholder="Hilux (optional, filters to one vehicle)">
+                </label>
+                <label class="row" id="row-localbase" hidden>
+                    <span>Pi address</span>
+                    <input type="url" name="localBase" placeholder="http://fleetpi.local:8181 or https://a1b2c3.pi.fleet-track.org">
+                </label>
+
+                <div class="pair-row">
+                    <label for="pair-code">Pairing code</label>
+                    <div class="pair-inputs">
+                        <input id="pair-code" name="pairCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6 digits from the dashboard">
+                        <button type="button" id="btn-pair" class="secondary">Pair</button>
+                    </div>
+                    <p id="pair-status" role="status"></p>
+                </div>
+            </fieldset>
+
+            <fieldset>
+                <legend>Display</legend>
+                <label class="row">
+                    <span>Units</span>
+                    <select name="units">
+                        <option value="metric">km/h · °C</option>
+                        <option value="imperial">mph · °F</option>
+                    </select>
+                </label>
+                <label class="row check">
+                    <input type="checkbox" name="geo">
+                    <span>Show phone GPS (local sensor)</span>
+                </label>
+            </fieldset>
+
+            <div class="dialog-actions">
+                <button type="button" id="btn-obd" class="secondary" hidden>Connect OBD (Bluetooth LE)</button>
+                <p id="obd-status" role="status"></p>
+                <menu>
+                    <!-- formnovalidate: cancelling must never nag about required fields -->
+                    <button value="cancel" formnovalidate>Cancel</button>
+                    <button value="ok" class="primary">Save</button>
+                </menu>
+            </div>
+        </form>
+    </dialog>
+
+    <script src="./assets/app.js"></script>
+</body>
+</html>
