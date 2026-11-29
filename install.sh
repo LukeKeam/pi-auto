@@ -164,8 +164,15 @@ else
     if [ -d "$INSTALL_DIR/.git" ]; then
         # Upgrade path: the working tree is ours to reset; data.db and
         # config.json live alongside it and are untouched.
-        git -C "$INSTALL_DIR" fetch --quiet origin "$BRANCH"
-        git -C "$INSTALL_DIR" reset --hard --quiet "origin/$BRANCH"
+        #
+        # Run git as the service user, not root: after a previous install
+        # the checkout is pi-auto-owned, and modern git (>= 2.35) refuses
+        # to operate on a repo owned by someone else ("dubious ownership"),
+        # which would break every in-place upgrade. The pi-auto user is
+        # guaranteed to exist here — the upgrade path only exists if an
+        # earlier install created it.
+        sudo -u pi-auto git -C "$INSTALL_DIR" fetch --quiet origin "$BRANCH"
+        sudo -u pi-auto git -C "$INSTALL_DIR" reset --hard --quiet "origin/$BRANCH"
     else
         rm -rf "$INSTALL_DIR"
         git clone --quiet --branch "$BRANCH" --depth 1 "$REPO_URL" "$INSTALL_DIR"
