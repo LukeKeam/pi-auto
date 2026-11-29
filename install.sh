@@ -203,6 +203,10 @@ else
 }
 EOF
     chmod 600 "$INSTALL_DIR/config.json"
+    # The chown -R above ran before the config existed; the file is written
+    # as root here, so hand it to the service user explicitly or run.py
+    # dies with PermissionError on every restart.
+    chown pi-auto:pi-auto "$INSTALL_DIR/config.json"
 fi
 
 # --------------------------------------------------------------- service
