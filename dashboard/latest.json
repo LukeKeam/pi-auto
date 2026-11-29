@@ -1,1 +1,0 @@
-{"timestamp": 1795499423.8250334, "clock_source": "gps", "vehicle": "pi-auto4", "hardware": {"gps_fix": true, "obd_connected": false, "obd_type": null, "satellites": 9}, "obd": {}, "gps": {"lat": -27.66221108590126, "lon": 153.27522687114813, "speed": 48.10884836475866, "heading": 142.5, "altitude": 45.2, "utc": "241120120000.000"}}

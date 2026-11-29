@@ -19,6 +19,18 @@ hardware:
 The point of the rewrite is that the loop, the store and the uploader are
 **hat-agnostic**; only the HAT knows how to talk to its modem.
 
+## Demo
+
+<!-- TODO: 60-second clip from the real rig — phone cluster reading a live Pi.
+     Record once Mode A (Mirror) is deployed; see the build plan checklist. -->
+[Demo GIF — phone cluster reading a live Pi 4 + SIM7600X](docs/demo.gif)
+
+## Contributing
+
+GPL-3.0-or-later, contributions under the [Developer Certificate of
+Origin](DCO.md) (`git commit -s`). See [CONTRIBUTING.md](CONTRIBUTING.md) —
+the most valuable PR is a new HAT driver.
+
 ## Quick install
 
 On a freshly flashed Pi, over SSH:

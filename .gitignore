@@ -15,3 +15,7 @@ venv/
 # local credentials (copied from pi-auto-old)
 .env
 .env.bak
+
+# local scratch + runtime state
+.tmp/
+dashboard/latest.json
