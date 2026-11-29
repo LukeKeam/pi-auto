@@ -21,13 +21,23 @@ except ImportError:  # run.py inserts the repo root; direct import is fine too
 
 
 def _fmt_utc(db_dt):
-    """'20220607222853.000' -> '2022-06-07 22:28:53'."""
+    """'20220607222853.000' -> '2022-06-07 22:28:53'.
+
+    Legacy rows from the pre-rewrite agent occasionally carry a truncated
+    12-digit timestamp ('202206072228' — no seconds). Pad it rather than
+    passing it through: the API rejects anything it cannot parse with a
+    400, and this uploader treats non-2xx as 'stop and retry later', so
+    one unparseable row would wedge the queue until someone noticed.
+    """
     s = str(db_dt).strip()
     if '.' in s:
         s = s.split('.')[0]
     if len(s) == 14 and s.isdigit():
         return '%s-%s-%s %s:%s:%s' % (s[0:4], s[4:6], s[6:8],
                                       s[8:10], s[10:12], s[12:14])
+    if len(s) == 12 and s.isdigit():
+        return '%s-%s-%s %s:%s:00' % (s[0:4], s[4:6], s[6:8],
+                                      s[8:10], s[10:12])
     return s
 
 
@@ -108,6 +118,13 @@ class Uploader(object):
             body = json.dumps(payloads).encode('utf-8')
             status, text = self.transport(self.url, headers, body)
             if not 200 <= status < 300:
+                # Log loudly and stop. A wedged queue that says nothing in
+                # the journal takes hours to find (see the truncated-timestamp
+                # incident); keep the retry-next-cycle behaviour for transient
+                # failures, but never be silent about a rejection.
+                print('upload rejected: HTTP %s: %s'
+                      % (status, text[:300].decode('utf-8', 'replace')),
+                      flush=True)
                 break
             if self.hardware:
                 self.hardware = None  # acknowledged — the server keeps it

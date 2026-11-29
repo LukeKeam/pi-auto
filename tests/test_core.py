@@ -162,6 +162,33 @@ class TestUploader(unittest.TestCase):
         self.assertAlmostEqual(item['longitude'], 153.061313517, places=9)
         self.assertAlmostEqual(item['speed'], 48.11, places=2)
 
+    def test_truncated_legacy_timestamp_is_padded_not_wedged(self):
+        # Regression: a legacy row with a 12-digit timestamp ('202611291012',
+        # no seconds) was passed to the API unformatted and rejected with a
+        # 400. The uploader treats non-2xx as 'stop, retry next cycle', so
+        # that single row wedged the field unit's queue silently.
+        self.store.conn.execute(
+            "INSERT INTO gps (datetime, latitude, longitude, speed)"
+            " VALUES ('202611291012', -27.66, 153.06, 0)")
+        self.store.conn.commit()
+        self.store.set_marker('')
+        sent = self.up.run()
+        self.assertEqual(sent, 1)
+        item = self.transport.calls[0][0]
+        self.assertEqual(item['utc'], '2026-11-29 10:12:00')
+
+    def test_rejection_is_logged_not_silent(self):
+        # A rejected batch used to break out of the loop with nothing in the
+        # journal. Assert the rejection is reported with its status code.
+        import contextlib
+        import io
+        self._seed(2)
+        self.transport.status = 400
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(self.up.run(), 0)
+        self.assertIn('HTTP 400', buf.getvalue())
+
 
 class TestFakeHat(unittest.TestCase):
     def test_yields_valid_fixes(self):
