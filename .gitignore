@@ -1,0 +1,17 @@
+# credentials and runtime state - never commit
+config.json
+data.db
+*.db
+*.db-journal
+*.db-wal
+
+# python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# local credentials (copied from pi-auto-old)
+.env
+.env.bak

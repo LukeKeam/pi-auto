@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<title>pi-auto</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/vendor/leaflet.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header id="bar">
+  <div id="brand">
+    <span id="dot" class="dot"></span>
+    <span id="title">pi-auto</span>
+    <span id="badge" class="badge" hidden>DEMO</span>
+  </div>
+  <div id="bar-right">
+    <span id="clock"></span>
+    <button id="btn-edit" type="button" title="Edit layout" aria-label="Edit layout">&#9998;</button>
+    <button id="btn-settings" type="button" title="Settings" aria-label="Settings">&#9881;</button>
+  </div>
+</header>
+
+<nav id="tabs" role="tablist"></nav>
+
+<main id="view" role="tabpanel"></main>
+
+<aside id="settings" hidden>
+  <div class="panel">
+    <h2>Settings</h2>
+
+    <label class="row">
+      <span>Theme</span>
+      <select id="set-theme">
+        <option value="dark">Dark</option>
+        <option value="light">Light</option>
+        <option value="amber">Amber (night)</option>
+        <option value="contrast">High contrast</option>
+      </select>
+    </label>
+
+    <label class="row">
+      <span>Gauge style</span>
+      <select id="set-gauge">
+        <option value="analog">Analog (needle)</option>
+        <option value="digital">Digital (arc fill)</option>
+      </select>
+    </label>
+
+    <label class="row">
+      <span>Units</span>
+      <select id="set-units">
+        <option value="metric">Metric (km/h, &deg;C, L)</option>
+        <option value="imperial">Imperial (mph, &deg;F, gal)</option>
+      </select>
+    </label>
+
+    <label class="row">
+      <span>Hardware mode</span>
+      <select id="set-hw">
+        <option value="gps">No OBD &mdash; GPS only</option>
+        <option value="bt">BT OBD (ELM327)</option>
+        <option value="usb">USB OBD cable</option>
+        <option value="can">CAN-bus HAT</option>
+      </select>
+    </label>
+
+    <label class="row">
+      <span>Demo data<br><small>no hardware needed</small></span>
+      <input type="checkbox" id="set-demo">
+    </label>
+
+    <label class="row">
+      <span>Access token</span>
+      <input id="set-token" type="password" placeholder="only if the Pi asks" autocomplete="off">
+    </label>
+
+    <label class="row">
+      <span>Stream</span>
+      <span id="set-stream" class="mono">/events</span>
+    </label>
+
+    <div class="row">
+      <span>Layout</span>
+      <span class="buttons">
+        <button id="btn-export" type="button">Export</button>
+        <button id="btn-import" type="button">Import</button>
+        <button id="btn-reset" type="button">Reset</button>
+      </span>
+    </div>
+
+    <label class="row">
+      <span>Keep screen awake</span>
+      <input id="set-wake" type="checkbox">
+    </label>
+
+    <p class="note" id="set-note"></p>
+    <button id="btn-close" type="button" class="wide">Done</button>
+  </div>
+</aside>
+
+<!-- ---------------- layout editor ---------------- -->
+<aside id="editor" hidden>
+  <div class="panel" id="editor-panel"></div>
+</aside>
+
+<script src="/vendor/leaflet.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
