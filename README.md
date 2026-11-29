@@ -39,10 +39,31 @@ On a freshly flashed Pi, over SSH:
 curl -fsSL https://raw.githubusercontent.com/LukeKeam/pi-auto/main/install.sh | sudo bash
 ```
 
-It asks two questions — **friendly name** and **fleet-track token** — then does
-everything else: detects the board, installs `python3-serial`, clones the code
-to `/opt/pi-auto`, writes `config.json` (mode `600`), installs a systemd unit
-and starts it. Reboots survive.
+It asks for the **pairing code** shown on the dashboard (Vehicles → New
+device) and a **friendly name**, then does everything else: detects the board,
+installs `python3-serial`, clones the code to `/opt/pi-auto`, writes
+`config.json` (mode `600`), installs a systemd unit and starts it, and
+redeems the pairing code so the token lands in the config without ever
+appearing on the command line. Reboots survive.
+
+Flags (all optional; they make the script non-interactive):
+
+```bash
+sudo bash install.sh --name="Hilux" --pair=482913 \
+    [--server=https://api.fleet-track.org/gps/] [--hat=sim7600x] \
+    [--dry-run | --uninstall]
+```
+
+* `--pair CODE` — redeem a dashboard pairing code (recommended).
+* `--token TOKEN` — legacy raw-token path; the token is never echoed.
+* `--server URL` — non-default fleet-track endpoint.
+* `--hat NAME` — override HAT auto-detection (`sim7600x` | `sim7080g`).
+* `--dry-run` — print every step, change nothing.
+* `--uninstall` — stop the service and remove everything (unit, code, config,
+  buffer, user). Leaves nothing behind.
+
+Re-running the installer upgrades in place (`git fetch` + reset); `config.json`
+and `data.db` are untouched, so pairing and buffered fixes survive.
 
 > The URL only works once the repo is pushed to GitHub. Until then, copy the
 > folder to the Pi and run `sudo bash install.sh` from inside it.
@@ -50,15 +71,24 @@ and starts it. Reboots survive.
 ## Layout
 
 ```
-run.py              the loop: read fix -> store -> upload on a timer
-install.sh          one-line installer (prompts, deps, systemd unit)
-core/store.py       SQLite: gps rows + the upload marker (standard library)
-core/upload.py      store-and-forward to fleet-track (urllib, no requests)
-hats/base.py        Hat ABC + the normalised Fix
-hats/fake.py        synthetic route — the whole chain runs with no hardware
-hats/sim7080g.py    SIM7080G driver (AT+CGNSINF, Cat-M/NB-IoT)
-hats/sim7600x.py    SIM7600X driver (AT+CGPSINFO, 4G)
-tests/              unittest, no hardware, no network
+run.py                      the loop: read fix -> store -> upload on a timer
+install.sh                  one-line installer (pairing-first, --dry-run/--uninstall)
+version.py                  agent version + PROTOCOL_VERSION (the wire contract number)
+contract/                   frozen wire contract: payload.schema.json + fixtures
+core/store.py               SQLite: gps rows + the upload marker (standard library)
+core/upload.py              store-and-forward to fleet-track (urllib, no requests)
+core/local_api.py           read-only LAN API on :8181 (/status /latest /config)
+core/pairing.py             --pair/--revoke client; writes the token 0600
+core/discovery.py           passive hardware fingerprint (stdlib, never raises)
+hats/base.py                Hat ABC + the normalised Fix
+hats/fake.py                synthetic route — the whole chain runs with no hardware
+hats/sim7080g.py            SIM7080G driver (AT+CGNSINF, Cat-M/NB-IoT)
+hats/sim7600x.py            SIM7600X driver (AT+CGPSINFO, 4G)
+devices/                    sensor plugin interface + SIM7600X reference plugin
+webapp/                     the cluster PWA — one build for cloud and LAN (no framework)
+docs/                       api-contract.md, local-api.md, compatibility.md
+tests/                      unittest, no hardware, no network (+ webapp parity stubs)
+tools/make_icons.py         renders the PWA icons from the SVG source
 ```
 
 ## The contract
@@ -505,7 +535,35 @@ the gate, and set mode/token from Settings (or seed
 `localStorage['piAutoPwa.v1']`). `tests/test_webapp.py` keeps the build
 self-consistent in CI without a browser.
 
-## 8. What exists today
+## 8. Compatibility
+
+Full matrix with HAT wiring details in [`docs/compatibility.md`](docs/compatibility.md).
+
+| Board | OS | HAT | Status |
+|---|---|---|---|
+| Pi 4 Model B (4 GB) | Raspberry Pi OS Trixie / Bookworm (64-bit) | SIM7600X 4G | **Verified** — reference rig |
+| Pi 5 | Bookworm / Trixie | SIM7600X 4G | Expected to work (same HAT/ports) |
+| Zero 2 W | Bookworm (64-bit) | SIM7080G Cat-M/NB-IoT | Supported |
+
+The installer hard-fails with the fix instead of half-installing: wrong OS, no
+systemd, or an unrecognised board (pass `--hat=` to override). The original
+32-bit Zero W is not supported — buster is EOL.
+
+## 9. Troubleshooting
+
+| Symptom | First check | Fix |
+|---|---|---|
+| Service keeps restarting | `journalctl -u pi-auto -n 50` | Usually the serial port: `ls -l /dev/serial0 /dev/ttyUSB*` and that the `pi-auto` user is in `dialout` (the installer does this) |
+| No GPS fix, AT works | Raw NMEA over a minute: count `$GPGSV` sentences | Zero `GSV` = the receiver hears nothing → **antenna not seated / wrong u.FL socket / passive where active is required**. A cold GNSS restart won't fix a deaf receiver |
+| `AT+CGPS=1` returns `ERROR` | — | GNSS is already running. Read `AT+CGPS?` first; only enable when the first field is `0` |
+| Uploads queued, nothing sent | `curl -s localhost:8181/status` → `buffered`, `last_post` | Check the token (`run.py --pair CODE` again) and outbound network. The queue is store-and-forward — no data is lost while offline |
+| Pairing code rejected | Code is 6 digits, 10-minute TTL, single-use | Generate a fresh code on the dashboard; `--revoke` retires every live code for the account |
+| PWA shows CONNECTING forever | Is the phone on the same LAN (Mode B) / can it reach the API host (Mode A)? | Mode B needs `http://<pi>:8181/` reachable; Mode A needs the token from Settings. The freshness label says which one is failing |
+| Pi reboots when the modem powers on | Supply current | Cat-M spikes ~2 A: use a proper 5 V supply, and add a 1000 µF low-ESR cap across the HAT's VCC/GND if it persists |
+| `sqlite3.OperationalError: attempt to write a readonly database` | `mount | grep pi-auto` | The install dir must be writable by `pi-auto`: `chown -R pi-auto:pi-auto /opt/pi-auto` |
+| Upgraded and lost buffered fixes | Did the upgrade re-clone? | The git path keeps `data.db`; only a *fresh* clone (deleted install dir) starts empty. Use the installer's upgrade path, not a manual copy |
+
+## 10. What exists today
 
 Built and running on the Pi 4:
 

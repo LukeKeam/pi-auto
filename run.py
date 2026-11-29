@@ -29,6 +29,12 @@ from hats.fake import FakeHat
 from hats.sim7080g import Sim7080gHat
 from hats.sim7600x import Sim7600xHat
 
+try:
+    from version import PROTOCOL_VERSION, __version__
+except ImportError:  # running from a checkout without version.py on the path
+    PROTOCOL_VERSION = '1'
+    __version__ = '0.0.0'
+
 # A fix older than this is reported as stale to the dashboard.
 STALE_AFTER = 10.0
 
@@ -133,7 +139,13 @@ def main(argv=None):
                          'and store the returned token in the config file')
     ap.add_argument('--revoke', action='store_true',
                     help='retire every live pairing code for this account')
+    ap.add_argument('--version', action='store_true',
+                    help='print the agent version and protocol version, then exit')
     args = ap.parse_args(argv)
+
+    if args.version:
+        print('pi-auto %s (protocol %s)' % (__version__, PROTOCOL_VERSION))
+        return 0
 
     cfg = load_config(args.config)
 
@@ -180,13 +192,16 @@ def main(argv=None):
         os.path.dirname(os.path.abspath(db_path)), 'latest.json')
 
     # Hardware fingerprint, reported once as telemetry.hardware on the first
-    # fix so the dashboard can show each vehicle's model/HAT. Skipped in
-    # demo mode (nothing real to report, and /proc is absent on dev boxes).
+    # fix so the dashboard can show each vehicle's model/HAT. The agent
+    # version rides along too, so a fielded unit's release is visible in the
+    # data without reading server logs. Skipped in demo mode (nothing real to
+    # report, and /proc is absent on dev boxes).
     hardware = None
     if not args.demo:
         from core import discovery
         try:
             hardware = discovery.hardware_info(cfg, hat.name)
+            hardware['agent'] = __version__
         except Exception as exc:  # discovery must never block first fix
             print('discovery failed: %s' % exc, flush=True)
 
