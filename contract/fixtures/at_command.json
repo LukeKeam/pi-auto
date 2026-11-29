@@ -1,0 +1,10 @@
+[
+  {
+    "vehicle_name": "pi-auto4",
+    "utc": "2026-11-28 14:02:11",
+    "latitude": -27.4698,
+    "longitude": 153.0251,
+    "speed": 62.5,
+    "protocol": "pi-auto"
+  }
+]

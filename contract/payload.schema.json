@@ -1,0 +1,257 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/LukeKeam/pi-auto/contract/payload.schema.json",
+  "title": "fleet-track position record (X-FP-Protocol: 1)",
+  "description": "One position as accepted by POST /gps/ on api.fleet-track.org and returned by GET /gps/. The top level of a request is either one record or an array of records; the response mirrors the request shape. See docs/api-contract.md for the authoritative prose.",
+  "oneOf": [
+    {
+      "$ref": "#/definitions/record"
+    },
+    {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/record"
+      }
+    }
+  ],
+  "definitions": {
+    "record": {
+      "type": "object",
+      "required": [
+        "utc"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "vehicle_name": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Matches Vehicle.fleet_no or Vehicle.vehicle_name on the account."
+        },
+        "auth_user": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Overwritten server-side from the token; client values are ignored."
+        },
+        "vehicle": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "utc": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "'YYYY-MM-DD HH:MM:SS' (UTC). Load-bearing: the agent resume logic and the PWA freshness label both read it."
+        },
+        "latitude": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": -9060,
+              "maximum": 9060
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Decimal degrees for new senders. Legacy NMEA DDMM.MMMM auto-converts server-side when |lat| > 90."
+        },
+        "longitude": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": -18060,
+              "maximum": 18060
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Decimal degrees for new senders. Legacy NMEA DDMM.MMMM auto-converts server-side when |lon| > 180."
+        },
+        "altitude": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": -100000,
+              "maximum": 100000
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Metres."
+        },
+        "speed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "^-?\\s*[0-9][0-9,]*(\\.[0-9]+)?\\s*(%|°\\s*[cCfF]|℃|c|f|km/h|kph|km|mi|rpm|v|volts?)?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "course": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 360
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Degrees true, 0-360."
+        },
+        "valid": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "protocol": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 50,
+          "description": "e.g. 'pi-auto', 'teltonika'. Free text, logged server-side."
+        },
+        "vehicle_move_stop": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "vehicle_move_start": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "alert": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "obd_speed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "^-?\\s*[0-9][0-9,]*(\\.[0-9]+)?\\s*(%|°\\s*[cCfF]|℃|c|f|km/h|kph|km|mi|rpm|v|volts?)?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "obd_rpm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "^-?\\s*[0-9][0-9,]*(\\.[0-9]+)?\\s*(%|°\\s*[cCfF]|℃|c|f|km/h|kph|km|mi|rpm|v|volts?)?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "obd_coolant_temp": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "^-?\\s*[0-9][0-9,]*(\\.[0-9]+)?\\s*(%|°\\s*[cCfF]|℃|c|f|km/h|kph|km|mi|rpm|v|volts?)?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "obd_fuel_level": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "string",
+              "pattern": "^-?\\s*[0-9][0-9,]*(\\.[0-9]+)?\\s*(%|°\\s*[cCfF]|℃|c|f|km/h|kph|km|mi|rpm|v|volts?)?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "obd_engine_load": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "string",
+              "pattern": "^-?\\s*[0-9][0-9,]*(\\.[0-9]+)?\\s*(%|°\\s*[cCfF]|℃|c|f|km/h|kph|km|mi|rpm|v|volts?)?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "obd_odometer_km": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "^-?\\s*[0-9][0-9,]*(\\.[0-9]+)?\\s*(%|°\\s*[cCfF]|℃|c|f|km/h|kph|km|mi|rpm|v|volts?)?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "trouble_codes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 255,
+          "description": "'P0420,P0300'. Premium-only on read."
+        },
+        "telemetry": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Lossless raw payload (JSONB server-side). Convention: telemetry.hardware carries discovery data."
+        }
+      }
+    }
+  }
+}

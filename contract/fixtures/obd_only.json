@@ -1,0 +1,15 @@
+[
+  {
+    "vehicle_name": "Hilux",
+    "utc": "2026-11-28 14:03:11",
+    "latitude": -27.46985,
+    "longitude": 153.02515,
+    "speed": 0.0,
+    "obd_speed": 0,
+    "obd_rpm": 850,
+    "obd_coolant_temp": 88.0,
+    "obd_fuel_level": 72.0,
+    "obd_engine_load": 12.0,
+    "obd_odometer_km": 154230.5
+  }
+]

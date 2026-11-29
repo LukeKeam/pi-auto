@@ -13,6 +13,12 @@ import json
 import urllib.error
 import urllib.request
 
+try:
+    from version import __version__, PROTOCOL_VERSION
+except ImportError:  # run.py inserts the repo root; direct import is fine too
+    __version__ = '0.0.0'
+    PROTOCOL_VERSION = '1'
+
 
 def _fmt_utc(db_dt):
     """'20220607222853.000' -> '2022-06-07 22:28:53'."""
@@ -75,6 +81,10 @@ class Uploader(object):
         headers = {
             'Content-Type': 'application/json',
             'Authorization': 'Token %s' % self.token,
+            # Server logs keep these so a broken fielded unit can be traced
+            # to an agent version and a wire contract version.
+            'X-FP-Protocol': PROTOCOL_VERSION,
+            'User-Agent': 'pi-auto/%s (python-urllib)' % __version__,
         }
         sent = 0
         for _ in range(self.max_batches):

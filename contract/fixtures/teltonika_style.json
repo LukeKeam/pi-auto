@@ -1,0 +1,25 @@
+[
+  {
+    "vehicle_name": "Hilux",
+    "utc": "2026-11-28 14:02:11",
+    "latitude": -27.4698,
+    "longitude": 153.0251,
+    "altitude": 24.0,
+    "speed": 62.5,
+    "course": 181.0,
+    "valid": true,
+    "protocol": "pi-auto",
+    "obd_rpm": 2150,
+    "obd_coolant_temp": "88.0",
+    "obd_fuel_level": "72",
+    "trouble_codes": "P0420",
+    "telemetry": {
+      "hardware": {
+        "model": "Raspberry Pi 4 Model B Rev 1.4",
+        "hat": "SIM7600X 4G",
+        "obd": "rfcomm0",
+        "agent_version": "0.1.0"
+      }
+    }
+  }
+]
