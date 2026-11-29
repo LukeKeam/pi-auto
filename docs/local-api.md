@@ -6,10 +6,20 @@ thread; standard library only.
 
 * **Port:** 8181 (8090 is the platform web container, 8091 the nuc Postgres —
   avoid both). Bind `0.0.0.0` so the phone reaches it over Wi-Fi/LAN.
-* **All responses:** `application/json`, `Cache-Control: no-store`.
+* **All responses:** JSON or the PWA shell, always `Cache-Control: no-store`.
+* **CORS:** open for `GET`/`OPTIONS` (LAN + cross-origin PWA deployments).
 * **Read-only.** There is no write path; the collector stays the sole owner
   of the database's write connection (each request opens its own read-only
   connection).
+
+## The PWA shell
+
+The same `webapp/` build that app.fleet-track.org serves in Mode A is served
+from this port: `GET /` → `index.html`, plus `assets/`, `icons/`, `sw.js`,
+`manifest.webmanifest`, `config.json` (the build's defaults — distinct from
+the API's `/config`). Any other path 404s as JSON; path traversal is blocked.
+This is what makes "open the Pi's address on your phone" a complete install
+path with no second host.
 
 ## TLS (Phase 5)
 

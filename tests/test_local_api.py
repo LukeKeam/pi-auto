@@ -128,5 +128,76 @@ class LocalAPIKeyTest(unittest.TestCase):
         self.assertEqual(status, 401)
 
 
+class WebappServingTest(unittest.TestCase):
+    """The Pi serves the same PWA shell app.fleet-track.org serves (Mode A).
+
+    A phone on the LAN opens http://<pi>:8181/ and installs the cluster
+    without any other host — so the local API must serve webapp/ too, with
+    path-traversal protection and CORS for cross-origin PWA deployments.
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory(prefix='pi-auto-test-')
+        self.db_path = os.path.join(self._tmp.name, 'data.db')
+        self.store = Store(self.db_path)
+        self.cfg = {'vehicle_name': 'Hilux'}
+        self.api = LocalAPI(self.db_path, self.cfg, port=0)
+        self.api.start()
+        self.base = 'http://127.0.0.1:%d' % self.api._server.server_address[1]
+
+    def tearDown(self):
+        self.api.stop()
+        self.store.close()
+        self._tmp.cleanup()
+
+    def _raw_get(self, url):
+        try:
+            with urllib.request.urlopen(url, timeout=5) as resp:
+                return resp.status, dict(resp.headers), resp.read()
+        except urllib.error.HTTPError as exc:
+            data = exc.read()
+            exc.close()
+            return exc.code, dict(exc.headers), data
+
+    def test_root_serves_index_html(self):
+        status, headers, body = self._raw_get(self.base + '/')
+        self.assertEqual(status, 200)
+        self.assertTrue(headers.get('Content-Type', '').startswith('text/html'))
+        self.assertIn(b'<!doctype html>', body.lower())
+
+    def test_asset_serves_with_js_mime(self):
+        status, headers, _ = self._raw_get(self.base + '/assets/app.js')
+        self.assertEqual(status, 200)
+        self.assertIn('javascript', headers.get('Content-Type', ''))
+
+    def test_webapp_config_json_not_shadowed_by_api(self):
+        # The PWA fetches ./config.json (the build's defaults); the API
+        # endpoint is /config — both must work.
+        status, _, body = self._raw_get(self.base + '/config.json')
+        self.assertEqual(status, 200)
+        json.loads(body)
+        status, _, body = _get(self.base + '/config')
+        self.assertEqual(status, 200)
+        self.assertEqual(body['vehicle_name'], 'Hilux')
+
+    def test_path_traversal_is_blocked(self):
+        status, _, _ = self._raw_get(self.base + '/../run.py')
+        self.assertEqual(status, 404)
+
+    def test_missing_asset_is_404_json(self):
+        status, _, body = self._raw_get(self.base + '/assets/nope.js')
+        self.assertEqual(status, 404)
+        self.assertIn('error', json.loads(body))
+
+    def test_cors_preflight_and_headers(self):
+        status, headers, _ = self._raw_get(self.base + '/status')
+        self.assertEqual(headers.get('Access-Control-Allow-Origin'), '*')
+        req = urllib.request.Request(self.base + '/', method='OPTIONS')
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            self.assertEqual(resp.status, 204)
+            self.assertEqual(
+                dict(resp.headers).get('Access-Control-Allow-Origin'), '*')
+
+
 if __name__ == '__main__':
     unittest.main()
