@@ -44,7 +44,7 @@ def default_transport(url, headers, body, timeout=30):
 class Uploader(object):
     def __init__(self, store, token, url, vehicle_name,
                  transport=None, network_is_up=None,
-                 batch=500, max_batches=6):
+                 batch=500, max_batches=6, hardware=None):
         self.store = store
         self.token = token
         self.url = url
@@ -53,6 +53,10 @@ class Uploader(object):
         self.network_is_up = network_is_up or (lambda: True)
         self.batch = batch
         self.max_batches = max_batches
+        # Hardware fingerprint, sent once as telemetry.hardware on the first
+        # row of the first acknowledged batch, then cleared (the server keeps
+        # it; re-sending every batch would bloat the payload forever).
+        self.hardware = hardware
 
     # --- payload -----------------------------------------------------
     def _payload(self, row):
@@ -91,10 +95,15 @@ class Uploader(object):
             rows = self.store.rows_after(marker, self.batch)
             if not rows:
                 break
-            body = json.dumps([self._payload(r) for r in rows]).encode('utf-8')
+            payloads = [self._payload(r) for r in rows]
+            if self.hardware:
+                payloads[0]['telemetry'] = {'hardware': self.hardware}
+            body = json.dumps(payloads).encode('utf-8')
             status, text = self.transport(self.url, headers, body)
             if not 200 <= status < 300:
                 break
+            if self.hardware:
+                self.hardware = None  # acknowledged — the server keeps it
             marker = str(rows[-1][1])
             self.store.set_marker(marker)
             sent += len(rows)

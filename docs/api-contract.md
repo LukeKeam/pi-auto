@@ -168,7 +168,18 @@ account: 5 failed redemptions in 10 minutes), `400` malformed body.
 
 **Agent side:** `pi-auto --pair 482913` posts this, writes `config.json`
 (mode `0600`) with the returned token + vehicle name, and never echoes the
-token to stdout or logs. `pi-auto --pair --revoke` clears the local token.
+token to stdout or logs.
+
+**Revoke** (same endpoint, token instead of code): a paired Pi retires every
+live pairing code for its account:
+
+```json
+POST /api/v1/pair/
+{ "token": "407c…" }
+```
+
+`200 {"ok": true, "revoked": 1}` — idempotent (already-redeemed codes are not
+counted); `401` unknown token. Agent side: `pi-auto --pair --revoke`.
 
 ## Local API (Mode B, served by the agent on the Pi)
 

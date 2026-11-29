@@ -128,9 +128,32 @@ def main(argv=None):
     ap.add_argument('--demo', action='store_true',
                     help='stream synthetic fixes so the dashboard can be '
                          'tested without hardware (no hardware, no uploads)')
+    ap.add_argument('--pair', metavar='CODE',
+                    help='redeem a 6-digit pairing code from the dashboard '
+                         'and store the returned token in the config file')
+    ap.add_argument('--revoke', action='store_true',
+                    help='retire every live pairing code for this account')
     args = ap.parse_args(argv)
 
     cfg = load_config(args.config)
+
+    # Pairing runs before anything else: no HAT, no store, no network loop.
+    if args.revoke or args.pair is not None:
+        from core import pairing
+        try:
+            if args.revoke:
+                data = pairing.do_revoke(cfg)
+                print('revoked %d live pairing code(s)' % data.get('revoked', 0),
+                      flush=True)
+            else:
+                data = pairing.do_pair(cfg, args.pair, args.config)
+                print('paired as %r (vehicle id %s); token saved to %s'
+                      % (data.get('vehicle_name'), data.get('vehicle_id'),
+                         args.config), flush=True)
+        except RuntimeError as exc:
+            raise SystemExit(str(exc))
+        return 0
+
     if args.demo:
         # The dashboard reads latest.json, so keep publishing to the same
         # path the real collector uses — otherwise the phone would still see
@@ -155,11 +178,24 @@ def main(argv=None):
     vehicle = cfg.get('vehicle_name', 'pi-auto')
     latest_path = cfg.get('latest') or os.path.join(
         os.path.dirname(os.path.abspath(db_path)), 'latest.json')
+
+    # Hardware fingerprint, reported once as telemetry.hardware on the first
+    # fix so the dashboard can show each vehicle's model/HAT. Skipped in
+    # demo mode (nothing real to report, and /proc is absent on dev boxes).
+    hardware = None
+    if not args.demo:
+        from core import discovery
+        try:
+            hardware = discovery.hardware_info(cfg, hat.name)
+        except Exception as exc:  # discovery must never block first fix
+            print('discovery failed: %s' % exc, flush=True)
+
     uploader = Uploader(
         store,
         token=cfg.get('token', ''),
         url=cfg.get('url', DEFAULT_URL),
         vehicle_name=vehicle,
+        hardware=hardware,
     )
     upload_interval = float(cfg.get('upload_interval', 60))
     last_upload = 0.0
