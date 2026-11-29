@@ -164,6 +164,17 @@ def main(argv=None):
     upload_interval = float(cfg.get('upload_interval', 60))
     last_upload = 0.0
 
+    # Mode B: local read-only API on the Pi's LAN (port 8181). The PWA polls
+    # it when there is no uplink. Disabled in demo mode so a bench test never
+    # binds a port.
+    local_api = None
+    api_cfg = cfg.get('local_api') or {}
+    if not args.demo and api_cfg.get('enabled', True):
+        from core.local_api import LocalAPI
+        local_api = LocalAPI(db_path, cfg, hat_name=hat.name)
+        local_api.start()
+        print('pi-auto: local API on port %d' % local_api.port, flush=True)
+
     print('pi-auto: hat=%s db=%s vehicle=%s'
           % (hat.name, cfg.get('db', 'data.db'),
              cfg.get('vehicle_name', 'pi-auto')), flush=True)
@@ -223,6 +234,8 @@ def main(argv=None):
             hat.close()
         except Exception:
             pass
+        if local_api is not None:
+            local_api.stop()
         store.close()
     return 0
 

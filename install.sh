@@ -57,6 +57,12 @@ else
     git clone --quiet --branch "$BRANCH" --depth 1 "$REPO_URL" "$INSTALL_DIR"
 fi
 
+# The service runs as its own unprivileged user (see the unit below).
+id -u pi-auto >/dev/null 2>&1 || \
+    useradd --system --home-dir "$INSTALL_DIR" --shell /usr/sbin/nologin pi-auto
+usermod -aG dialout pi-auto 2>/dev/null || true
+chown -R pi-auto:pi-auto "$INSTALL_DIR"
+
 # ---------------------------------------------------------------- config
 say "writing config"
 cat > "$INSTALL_DIR/config.json" <<EOF
@@ -86,10 +92,28 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+User=pi-auto
+Group=pi-auto
 WorkingDirectory=$INSTALL_DIR
 ExecStart=/usr/bin/python3 $INSTALL_DIR/run.py --config $INSTALL_DIR/config.json
 Restart=always
 RestartSec=10
+# Hardening: the agent only needs its own directory (db + config), the HAT's
+# serial port, and outbound network. Everything else is locked away.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=$INSTALL_DIR
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+SystemCallArchitectures=native
 
 [Install]
 WantedBy=multi-user.target
