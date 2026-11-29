@@ -148,13 +148,25 @@ say "name:  $NAME"
 say "server: $SERVER"
 
 # ------------------------------------------------------------------ deps
+# Install only what is missing. On EOL distros (e.g. Raspberry Pi OS buster,
+# archived since 2024) `apt-get update` fails outright, so an unconditional
+# update would kill the install even when both dependencies are already
+# present.
 if [ "$DRY" -eq 1 ]; then
-    say "[dry-run] apt-get install python3-serial git"
+    say "[dry-run] apt-get install python3-serial git (only if missing)"
 else
-    say "installing dependencies"
-    export DEBIAN_FRONTEND=noninteractive
-    apt-get update -qq
-    apt-get install -y -qq python3-serial git >/dev/null
+    need=""
+    python3 -c 'import serial' >/dev/null 2>&1 || need="$need python3-serial"
+    command -v git >/dev/null 2>&1 || need="$need git"
+    if [ -n "$need" ]; then
+        say "installing dependencies:$need"
+        export DEBIAN_FRONTEND=noninteractive
+        apt-get update -qq
+        # shellcheck disable=SC2086  # word-splitting $need is intended
+        apt-get install -y -qq $need >/dev/null
+    else
+        say "dependencies already present (pyserial, git) — skipping apt"
+    fi
 fi
 
 # ------------------------------------------------------------------ code
